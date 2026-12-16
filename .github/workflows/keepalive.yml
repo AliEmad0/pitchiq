@@ -1,0 +1,40 @@
+name: Keepalive
+
+# GitHub disables a repository's SCHEDULED workflows after 60 days without
+# repository activity (no commits). PitchIQ's data is final and the code is
+# quiet for long stretches, so `cache-guard.yml` — the daily CDN-cacheability
+# guard — would silently stop running exactly when nobody is watching.
+#
+# Re-enabling a workflow through the API resets that inactivity timer, so this
+# job re-enables the scheduled workflows (itself included) every week. No dummy
+# commits, no third-party action: one `gh api` call per workflow, using the
+# built-in token with `actions: write` and nothing else.
+#
+# Add any NEW scheduled workflow to the list below.
+
+on:
+  schedule:
+    # Mondays 05:00 UTC — weekly is far inside the 60-day window.
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Re-enable scheduled workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          for wf in cache-guard.yml keepalive.yml; do
+            gh api -X PUT "repos/$REPO/actions/workflows/$wf/enable"
+            state=$(gh api "repos/$REPO/actions/workflows/$wf" --jq .state)
+            echo "$wf: $state"
+            test "$state" = "active"
+          done
