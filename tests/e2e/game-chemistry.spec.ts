@@ -92,16 +92,28 @@ test.describe("Chemistry Draft", () => {
       // ⭐ Every candidate carries what it would ADD — including the zeroes, so "this one
       // buys you nothing" reads as clearly as "+7".
       await expect(veil.getByTestId("chem-delta")).toHaveCount(5);
-      const deltas = await candidates.evaluateAll((els) =>
-        els.map((el) =>
-          Number(el.querySelector("[data-testid=chem-delta]")?.getAttribute("data-delta") ?? "0"),
-        ),
+      const offers = await candidates.evaluateAll((els) =>
+        els.map((el) => ({
+          delta: Number(
+            el.querySelector("[data-testid=chem-delta]")?.getAttribute("data-delta") ?? "0",
+          ),
+          off: el.querySelector("[data-testid=chem-off-tag]") != null,
+        })),
       );
 
-      const best = Math.max(...deltas);
+      /**
+       * ⛔ On a tie, take a man IN his position (TASK-1824 role fit). The score is
+       * `links − 8 × off-position men`, FLOORED at 0, so while the meter reads 0 an
+       * off-position card also advertises 0 — and taking it builds hidden debt below the
+       * floor that swallows every later link, leaving all eleven badges at 0. Taking the
+       * first zero blindly made this test fail 3/3 on CI (2026-12-16).
+       */
+      const best = Math.max(...offers.map((o) => o.delta));
+      let pick = offers.findIndex((o) => o.delta === best && !o.off);
+      if (pick < 0) pick = offers.findIndex((o) => o.delta === best);
       before = await score();
       await candidates
-        .nth(deltas.indexOf(best))
+        .nth(pick)
         .getByRole("button", { name: /^Choose / })
         .click();
       await expect(veil).toHaveCount(0);
